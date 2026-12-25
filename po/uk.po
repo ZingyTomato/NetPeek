@@ -9,8 +9,8 @@ msgstr ""
 "Project-Id-Version: netpeek\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-10-27 10:27+0100\n"
-"PO-Revision-Date: 2026-07-30 09:05+0000\n"
-"Last-Translator: Anonymous <noreply@weblate.org>\n"
+"PO-Revision-Date: 2026-12-25 10:48+0000\n"
+"Last-Translator: datsnicee <datsnicee@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Ukrainian <https://hosted.weblate.org/projects/netpeek/"
 "netpeek/uk/>\n"
 "Language: uk\n"
@@ -19,7 +19,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
 "n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
-"X-Generator: Weblate 2026.8.dev0\n"
+"X-Generator: Weblate 2027.1.0.dev0\n"
 
 #: data/io.github.zingytomato.netpeek.desktop.in:2
 #: data/io.github.zingytomato.netpeek.metainfo.xml.in:6 src/app.py:94
@@ -38,12 +38,12 @@ msgstr ""
 #: data/io.github.zingytomato.netpeek.gschema.xml:6
 #: data/io.github.zingytomato.netpeek.gschema.xml:7
 msgid "Default window width"
-msgstr ""
+msgstr "Ширина вікна за замовчуванням"
 
 #: data/io.github.zingytomato.netpeek.gschema.xml:11
 #: data/io.github.zingytomato.netpeek.gschema.xml:12
 msgid "Default window height"
-msgstr ""
+msgstr "Висота вікна за замовчуванням"
 
 #: data/io.github.zingytomato.netpeek.gschema.xml:16
 msgid "Default window maximized behaviour"
@@ -55,33 +55,33 @@ msgstr ""
 
 #: data/io.github.zingytomato.netpeek.gschema.xml:21
 msgid "Preferred color scheme"
-msgstr ""
+msgstr "Бажана кольорова схема"
 
 #: data/io.github.zingytomato.netpeek.gschema.xml:22
 msgid "One of \"default\" (follow system), \"light\", or \"dark\"."
-msgstr ""
+msgstr "Одна із \"за замовчуванням\" (системна), \"світла\", або \"темна\"."
 
 #: data/io.github.zingytomato.netpeek.gschema.xml:26
 msgid "Results view mode"
-msgstr ""
+msgstr "Режим відображення результатів"
 
 #: data/io.github.zingytomato.netpeek.gschema.xml:27
 msgid "One of \"cards\" or \"list\"."
-msgstr ""
+msgstr "Один із \"картки\" або \"список\"."
 
 #: data/io.github.zingytomato.netpeek.gschema.xml:31
-#, fuzzy
-#| msgid "Valid IP range!"
 msgid "Last used IP range"
-msgstr "Дійсний діапазон IP-адрес!"
+msgstr "Дійсний діапазон IP-адрес"
 
 #: data/io.github.zingytomato.netpeek.gschema.xml:32
 msgid "The IP range entered in the last scan, restored on startup."
 msgstr ""
+"Список введених діапазонів IP адрес із останнього сканування, відновлені при "
+"запуску."
 
 #: data/io.github.zingytomato.netpeek.gschema.xml:36
 msgid "Last selected preset"
-msgstr ""
+msgstr "Останній вибраний пресет"
 
 #: data/io.github.zingytomato.netpeek.gschema.xml:37
 msgid ""
@@ -91,30 +91,33 @@ msgstr ""
 
 #: data/io.github.zingytomato.netpeek.gschema.xml:41
 msgid "Enable deep scan mode"
-msgstr ""
+msgstr "Увімкнути режм глибокого сканування"
 
 #: data/io.github.zingytomato.netpeek.gschema.xml:42
 msgid ""
 "When enabled, retrieves detailed system information, such as the OS name and "
 "HTTP server details."
 msgstr ""
+"Коли увімкнено - отримує детальну інформацію про систему, таку як назва ОС "
+"та інформацію про HTTP сервер."
 
 #: data/io.github.zingytomato.netpeek.gschema.xml:46
 msgid "Thread count for scanning"
-msgstr ""
+msgstr "Кількість потоків сканування"
 
 #: data/io.github.zingytomato.netpeek.gschema.xml:47
 msgid "Number of concurrent worker threads to use while scanning (1–500)."
-msgstr ""
+msgstr "Кількість паралельних потоків сканування (1-500)."
 
 #: data/io.github.zingytomato.netpeek.gschema.xml:52
 msgid "Last selected history filter"
-msgstr ""
+msgstr "Останній обраний фільтр історії"
 
 #: data/io.github.zingytomato.netpeek.gschema.xml:53
 msgid ""
 "One of \"all\", \"today\", \"yesterday\", \"7d\", \"30d\", or \"custom\"."
 msgstr ""
+"Один з \"всі\", \"сьогодні\", \"вчора\", \"7д\", \"30д\", або \"обрати\"."
 
 #: data/io.github.zingytomato.netpeek.gschema.xml:57
 msgid "Custom filter start date"
