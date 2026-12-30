@@ -124,7 +124,9 @@ def resolve_netbios_name(ip, timeout=0.4):
             for data in replies:
                 offset = 12
                 _, offset = _decode_dns_name(data, offset)
-                offset += 10
+                offset += 4  # QTYPE and QCLASS
+                _, offset = _decode_dns_name(data, offset)
+                offset += 10  # TYPE, CLASS, TTL and RDLENGTH
                 num_names = data[offset]
                 offset += 1
 
@@ -135,7 +137,7 @@ def resolve_netbios_name(ip, timeout=0.4):
                     flags = struct.unpack_from(">H", data, offset + 16)[0]
                     offset += 18
 
-                    name = raw_name.decode("ascii", errors="replace").strip()
+                    name = raw_name.decode("ascii", errors="replace").strip("\x00 ")
                     if not name or name == "*":
                         continue
                     is_group = bool(flags & 0x8000)

@@ -24,6 +24,9 @@
                     <property name="menu-model">main_menu</property>
                   </object>
                 </property>
+                <accessibility>
+                  <property name="label" translatable="yes">Main Menu</property>
+                </accessibility>
               </object>
             </child>
           </object>

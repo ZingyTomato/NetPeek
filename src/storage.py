@@ -101,7 +101,7 @@ def apply_custom_names(devices):
     return refreshed
 
 
-def record_scan(ip_range, devices, deep_scan=False, duration_seconds=0.0):
+def record_scan(ip_range, devices, deep_scan=False, duration_seconds=0.0, stopped=False):
     """Save a scan and tag devices with names and known status."""
     registry = load_devices()
     now = _now()
@@ -133,6 +133,7 @@ def record_scan(ip_range, devices, deep_scan=False, duration_seconds=0.0):
         "devices": annotated,
         "deep_scan": deep_scan,
         "duration_seconds": duration_seconds,
+        "stopped": stopped,
     }
     scans.insert(0, scan)
     save_scans(scans[:MAX_SCAN_HISTORY])

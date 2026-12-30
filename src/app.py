@@ -76,7 +76,7 @@ class NetworkScannerApp(Adw.Application):
         self.set_accels_for_action("app.quit", ["<Primary>q"])
         self.set_accels_for_action("app.shortcuts", ["<Primary>question"])
         self.set_accels_for_action("win.previous-scans", ["<Primary>h"])
-        self.set_accels_for_action("win.go-back", ["<Alt>Left", "<Alt>Right"])
+        self.set_accels_for_action("win.go-back", ["<Alt>Left"])
         self.set_accels_for_action("win.start-scan", ["<Primary>Return"])
         self.set_accels_for_action("win.focus-ip", ["<Primary>l"])
         self.set_accels_for_action("win.find", ["<Primary>f"])

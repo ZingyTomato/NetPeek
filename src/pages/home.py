@@ -40,13 +40,12 @@ class HomePage(ToastMixin, Adw.NavigationPage):
                            Gio.SettingsBindFlags.DEFAULT)
 
         saved_range = self.settings.get_string('last-ip-range')
-        if saved_range:
+        if self._active_preset["range"] is None:
+            self.auto_detect_network()
+        elif saved_range:
             self.ip_entry_row.set_text(saved_range)
-        if not self.ip_entry_row.get_text() or not saved_range:
-            if self._active_preset["range"] is None:
-                self.auto_detect_network()
-            else:
-                self.ip_entry_row.set_text(self._active_preset["range"])
+        else:
+            self.ip_entry_row.set_text(self._active_preset["range"])
 
         GLib.idle_add(self._reset_launch_highlight)
         self.ip_entry_row.connect("changed", self._on_ip_entry_changed)
@@ -165,7 +164,10 @@ class HomePage(ToastMixin, Adw.NavigationPage):
     def on_scan_clicked(self, button):
         """Start scan when 'Scan My Network' is clicked"""
         if self.scanner.is_scanning:
-            self.show_toast(_("Scan already in progress"))
+            if self.results_page:
+                self.navigation_view.push(self.results_page)
+            else:
+                self.show_toast(_("Scan already in progress"))
             return
         if not self.validate_ip_range():
             return

@@ -103,6 +103,21 @@
                 </child>
               </object>
             </child>
+
+            <child type="end">
+              <object class="GtkMenuButton" id="menu_button">
+                <property name="icon-name">open-menu-symbolic</property>
+                <property name="tooltip-text" translatable="yes">Main Menu</property>
+                <property name="popover">
+                  <object class="GtkPopoverMenu" id="primary_popover">
+                    <property name="menu-model">results_main_menu</property>
+                  </object>
+                </property>
+                <accessibility>
+                  <property name="label" translatable="yes">Main Menu</property>
+                </accessibility>
+              </object>
+            </child>
           </object>
         </child>
 
@@ -369,6 +384,29 @@
       <item>
         <attribute name="label" translatable="yes">Ascending</attribute>
         <attribute name="action">view.ascending</attribute>
+      </item>
+    </section>
+  </menu>
+
+  <menu id="results_main_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">Preferences</attribute>
+        <attribute name="action">win.preferences</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">Previous scans</attribute>
+        <attribute name="action">win.previous-scans</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">Keyboard shortcuts</attribute>
+        <attribute name="action">app.shortcuts</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">About NetPeek</attribute>
+        <attribute name="action">app.about</attribute>
       </item>
     </section>
   </menu>

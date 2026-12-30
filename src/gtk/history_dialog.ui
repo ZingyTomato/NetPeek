@@ -93,16 +93,25 @@
                         <child>
                           <object class="GtkDropDown" id="start_day">
                             <property name="valign">center</property>
+                            <accessibility>
+                              <property name="label" translatable="yes">Start day</property>
+                            </accessibility>
                           </object>
                         </child>
                         <child>
                           <object class="GtkDropDown" id="start_month">
                             <property name="valign">center</property>
+                            <accessibility>
+                              <property name="label" translatable="yes">Start month</property>
+                            </accessibility>
                           </object>
                         </child>
                         <child>
                           <object class="GtkDropDown" id="start_year">
                             <property name="valign">center</property>
+                            <accessibility>
+                              <property name="label" translatable="yes">Start year</property>
+                            </accessibility>
                           </object>
                         </child>
                       </object>
@@ -124,16 +133,25 @@
                         <child>
                           <object class="GtkDropDown" id="end_day">
                             <property name="valign">center</property>
+                            <accessibility>
+                              <property name="label" translatable="yes">End day</property>
+                            </accessibility>
                           </object>
                         </child>
                         <child>
                           <object class="GtkDropDown" id="end_month">
                             <property name="valign">center</property>
+                            <accessibility>
+                              <property name="label" translatable="yes">End month</property>
+                            </accessibility>
                           </object>
                         </child>
                         <child>
                           <object class="GtkDropDown" id="end_year">
                             <property name="valign">center</property>
+                            <accessibility>
+                              <property name="label" translatable="yes">End year</property>
+                            </accessibility>
                           </object>
                         </child>
                       </object>

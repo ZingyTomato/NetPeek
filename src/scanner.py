@@ -33,6 +33,7 @@ class NetworkScanner:
     """Network scanning functionality"""
 
     SERVICE_PORTS = SERVICE_PORTS
+    MAX_HOSTS = 4096
 
     def __init__(self):
         self.common_ports = sorted(set(BASE_PORTS) | set(SERVICE_PORTS))
@@ -58,8 +59,10 @@ class NetworkScanner:
         try:
             if '/' not in ip_range and '-' not in ip_range:
                 ipaddress.IPv4Address(ip_range)
-            elif not self.parse_ip_range_for_list(ip_range, quiet=True):
-                raise ValueError(ip_range)
+            else:
+                hosts = self.parse_ip_range_for_list(ip_range, quiet=True)
+                if not hosts:
+                    raise ValueError(_("Invalid range format!"))
             return True, _("Valid IP range")
         except Exception as e:
             return False, _("Invalid IP range: {e}").format(e=e)
@@ -69,6 +72,14 @@ class NetworkScanner:
         try:
             if '/' in ip_range:
                 net = ipaddress.ip_network(ip_range, strict=False)
+                if not isinstance(net, ipaddress.IPv4Network):
+                    raise ValueError(_("Only IPv4 ranges are supported"))
+                host_count = net.num_addresses
+                if net.prefixlen < 31:
+                    host_count = max(0, host_count - 2)
+                if host_count > self.MAX_HOSTS:
+                    raise ValueError(_("Range is too large (maximum {n} hosts)").format(
+                        n=self.MAX_HOSTS))
                 hosts = list(net.hosts())
             elif '-' in ip_range:
                 base_ip, range_part = ip_range.rsplit('-', 1)
@@ -85,20 +96,48 @@ class NetworkScanner:
                 else:
                     raise ValueError(_("Invalid range format!"))
 
+                if end_ip < start_ip:
+                    raise ValueError(_("Invalid range format!"))
+                if end_ip - start_ip + 1 > self.MAX_HOSTS:
+                    raise ValueError(_("Range is too large (maximum {n} hosts)").format(
+                        n=self.MAX_HOSTS))
                 hosts = [ipaddress.IPv4Address(f"{base_network}.{i}") for i in range(start_ip, end_ip + 1)]
             else:
                 hosts = [ipaddress.IPv4Address(ip_range)]
         except Exception as e:
             if not quiet:
                 print(_("Error parsing IP range: {e}").format(e=e))
-            hosts = []
+            raise
         return hosts
 
+    def _is_current(self, generation):
+        if generation is None:
+            return self.is_scanning
+        return self.is_scanning and generation == self._scan_generation
+
+    def _notify_progress(self, callback, generation, scanned, total):
+        current = (generation == self._scan_generation if generation is not None
+                   else self.is_scanning)
+        if current and callback:
+            callback(scanned, total)
+        return GLib.SOURCE_REMOVE
+
+    def _queue_progress(self, progress_callback, generation):
+        if progress_callback:
+            GLib.idle_add(
+                self._notify_progress, progress_callback, generation,
+                self.hosts_scanned, self.total_hosts)
+
+    def _host_done(self, generation, progress_callback):
+        with self.lock:
+            if generation is None or generation == self._scan_generation:
+                self.hosts_scanned += 1
+                self._queue_progress(progress_callback, generation)
+
     def scan_single_ip(self, host, devices, progress_callback=None, deep_scan=False, generation=None):
-        if not self.is_scanning:
+        if not self._is_current(generation):
             return
 
-        nm = nmap.PortScanner()
         ports_str = ','.join(map(str, self.common_ports))
         scan_arguments = f"-sT -p {ports_str}"
 
@@ -106,9 +145,11 @@ class NetworkScanner:
             scan_arguments += " -sV --version-intensity 2 --script smb-os-discovery.nse"
 
         try:
+            nm = nmap.PortScanner()
             nm.scan(hosts=str(host), arguments=scan_arguments)
-        except nmap.nmap.PortScannerError as e:
+        except Exception as e:
             print(_("Nmap error on host {host}: {e}").format(host=host, e=e))
+            self._host_done(generation, progress_callback)
             return
 
         if str(host) in nm.all_hosts():
@@ -146,66 +187,96 @@ class NetworkScanner:
 
                 with self.lock:
                     devices.append(device)
-                    current = generation is None or generation == self._scan_generation
-                    if current:
+                    if generation is None or generation == self._scan_generation:
                         self.partial_results.append(device)
                         self.hosts_scanned += 1
-                        if progress_callback:
-                            GLib.idle_add(progress_callback, self.hosts_scanned, self.total_hosts)
+                        self._queue_progress(progress_callback, generation)
                 return
 
-        with self.lock:
-            if generation is None or generation == self._scan_generation:
-                self.hosts_scanned += 1
-                if progress_callback:
-                    GLib.idle_add(progress_callback, self.hosts_scanned, self.total_hosts)
+        self._host_done(generation, progress_callback)
+
+    def _finish_scan(self, callback, generation, devices):
+        if generation == self._scan_generation:
+            callback(devices)
+        return GLib.SOURCE_REMOVE
+
+    def _finish_error(self, error_callback, generation, message):
+        if generation == self._scan_generation:
+            error_callback(message)
+        return GLib.SOURCE_REMOVE
 
     def scan_network(self, ip_range, callback, error_callback, progress_callback=None, deep_scan=False):
+        with self.lock:
+            if self.is_scanning:
+                return
+            self.is_scanning = True
+            self._scan_generation += 1
+            gen = self._scan_generation
+            self.partial_results = []
+            self.hosts_scanned = 0
+            self.total_hosts = 0
+
         def do_scan():
             try:
-                self.is_scanning = True
-                self.partial_results = []
-                self.hosts_scanned = 0
-                self._scan_generation += 1
-                gen = self._scan_generation
+                try:
+                    nmap.PortScanner()
+                except Exception as e:
+                    raise RuntimeError(_("nmap is not available: {e}").format(e=e))
 
                 hosts_to_scan = self.parse_ip_range_for_list(ip_range)
-                self.total_hosts = len(hosts_to_scan)
+                with self.lock:
+                    if gen != self._scan_generation:
+                        return
+                    self.total_hosts = len(hosts_to_scan)
 
                 if progress_callback:
-                    GLib.idle_add(progress_callback, 0, self.total_hosts)
+                    GLib.idle_add(
+                        self._notify_progress, progress_callback, gen,
+                        0, len(hosts_to_scan))
 
                 devices = []
 
                 with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
-                    futures = [
-                        executor.submit(self.scan_single_ip, host, devices, progress_callback, deep_scan, gen)
-                        for host in hosts_to_scan if self.is_scanning
-                    ]
+                    futures = []
+                    for host in hosts_to_scan:
+                        if not self._is_current(gen):
+                            break
+                        futures.append(executor.submit(
+                            self.scan_single_ip, host, devices,
+                            progress_callback, deep_scan, gen))
                     for future in futures:
                         try:
                             future.result()
                         except Exception as e:
                             print(_("An error occurred in a thread: {e}").format(e=e))
 
-                if self.is_scanning and gen == self._scan_generation:
+                with self.lock:
+                    if not self._is_current(gen):
+                        return
                     self.is_scanning = False
-                    devices_sorted = sorted(devices, key=lambda x: ipaddress.IPv4Address(x['ip']))
-                    GLib.idle_add(callback, devices_sorted)
+
+                devices_sorted = sorted(devices, key=lambda x: ipaddress.IPv4Address(x['ip']))
+                GLib.idle_add(self._finish_scan, callback, gen, devices_sorted)
 
             except Exception as e:
-                self.is_scanning = False
-                GLib.idle_add(error_callback, _("Scan failed: {e}").format(e=e))
+                with self.lock:
+                    if gen == self._scan_generation:
+                        self.is_scanning = False
+                GLib.idle_add(
+                    self._finish_error, error_callback, gen,
+                    _("Scan failed: {e}").format(e=e))
 
-        if not self.is_scanning:
-            threading.Thread(target=do_scan, daemon=True).start()
+        threading.Thread(target=do_scan, daemon=True).start()
 
     def stop_scan(self):
-        self.is_scanning = False
-        self._scan_generation += 1
+        with self.lock:
+            self.is_scanning = False
+            self._scan_generation += 1
 
     def get_partial_results(self):
-        devices = sorted(self.partial_results, key=lambda x: ipaddress.IPv4Address(x['ip']))
+        with self.lock:
+            devices = list(self.partial_results)
+        devices.sort(key=lambda x: ipaddress.IPv4Address(x['ip']))
         return devices
 
     @staticmethod

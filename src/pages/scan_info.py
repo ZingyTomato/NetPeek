@@ -37,7 +37,10 @@ class ScanMetadataDialog(Adw.Dialog):
             self.timestamp_row.set_subtitle(gdt.format('%A, %B %d, %Y · %H:%M') or ts)
         else:
             self.timestamp_row.set_subtitle(ts)
-        self.scan_type_row.set_subtitle(_("Deep") if scan.get('deep_scan', False) else _("Standard"))
+        scan_type = _("Deep") if scan.get('deep_scan', False) else _("Standard")
+        if scan.get('stopped', False):
+            scan_type = _("{type} (stopped)").format(type=scan_type)
+        self.scan_type_row.set_subtitle(scan_type)
         duration = scan.get('duration_seconds') or 0
         if duration:
             self.duration_row.set_visible(True)

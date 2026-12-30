@@ -28,6 +28,7 @@ class ResultsPage(ToastMixin, Adw.NavigationPage):
     export_button = Gtk.Template.Child()
     view_toggle_button = Gtk.Template.Child()
     sort_menu_button = Gtk.Template.Child()
+    menu_button = Gtk.Template.Child()
     search_entry = Gtk.Template.Child()
     devices_content_stack = Gtk.Template.Child()
     results_stack = Gtk.Template.Child()
@@ -120,6 +121,7 @@ class ResultsPage(ToastMixin, Adw.NavigationPage):
             item.ports_display,
             item.services_display,
             item.os_display,
+            item.hostname_or_unknown,
             "new" if not item.known else "known",
         )).lower()
         return query.lower() in haystack
@@ -180,6 +182,8 @@ class ResultsPage(ToastMixin, Adw.NavigationPage):
 
     def _setup_responsive_header(self):
         """Move header actions to the bottom bar on narrow windows."""
+        self._actions_at_bottom = False
+        self._scan_info_at_bottom = False
         breakpoint = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 600sp"))
         breakpoint.connect("apply", self._move_actions_to_bottom)
         breakpoint.connect("unapply", self._move_actions_to_header)
@@ -214,32 +218,38 @@ class ResultsPage(ToastMixin, Adw.NavigationPage):
             button.set_halign(Gtk.Align.FILL)
 
     def _reparent_scan_info(self, to_bottom):
+        if to_bottom == self._scan_info_at_bottom:
+            return
+        parent = self.scan_info_button.get_parent()
+        if parent is not None:
+            parent.remove(self.scan_info_button)
         if to_bottom:
-            parent = self.scan_info_button.get_parent()
-            if parent is not self.action_box:
-                if parent is not None:
-                    parent.remove(self.scan_info_button)
-                self.action_box.prepend(self.scan_info_button)
+            self.action_box.prepend(self.scan_info_button)
         else:
-            parent = self.scan_info_button.get_parent()
-            if parent is not self.results_header:
-                if parent is not None:
-                    parent.remove(self.scan_info_button)
-                self.results_header.pack_start(self.scan_info_button)
+            self.results_header.pack_start(self.scan_info_button)
+        self._scan_info_at_bottom = to_bottom
 
     def _move_actions_to_bottom(self, breakpoint):
+        if self._actions_at_bottom:
+            return
         self.results_header.remove(self.action_box)
         self._style_action_box(bottom=True)
         self._reparent_scan_info(to_bottom=True)
         self.bottom_bar.set_child(self.action_box)
         self.bottom_bar.set_visible(True)
+        self._actions_at_bottom = True
 
     def _move_actions_to_header(self, breakpoint):
+        if not self._actions_at_bottom:
+            return
         self.bottom_bar.set_child(None)
         self.bottom_bar.set_visible(False)
         self._style_action_box(bottom=False)
         self._reparent_scan_info(to_bottom=False)
         self.results_header.pack_end(self.action_box)
+        self.results_header.remove(self.menu_button)
+        self.results_header.pack_end(self.menu_button)
+        self._actions_at_bottom = False
 
     def _setup_view_actions(self):
         """Stateful actions backing the secondary view menu.
@@ -383,14 +393,14 @@ class ResultsPage(ToastMixin, Adw.NavigationPage):
     def export_to_csv(self, file_path):
         """Export devices to CSV file"""
         try:
-            with open(file_path, 'w', newline='') as csvfile:
+            with open(file_path, 'w', newline='', encoding='utf-8') as csvfile:
                 fieldnames = ['IP Address', 'Hostname', 'Custom Name',
                               'Open Ports', 'Services', 'System Information', 'Status']
                 writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
 
                 writer.writeheader()
-                for i in range(self.filter_model.get_n_items()):
-                    device = self.filter_model.get_item(i)
+                for i in range(self.sort_model.get_n_items()):
+                    device = self.sort_model.get_item(i)
                     writer.writerow({
                         'IP Address': device.ip,
                         'Hostname': device.hostname,
@@ -465,6 +475,7 @@ class ResultsPage(ToastMixin, Adw.NavigationPage):
             self.scan_info_button.set_sensitive(False)
         state_tip = (_("Show as grid") if self.view_toggle_button.get_active()
                      else _("Show as list"))
+        self.view_toggle_button.set_tooltip_text(state_tip)
         self.view_toggle_button.update_property(
             [Gtk.AccessibleProperty.LABEL], [state_tip])
 
@@ -567,7 +578,8 @@ class ResultsPage(ToastMixin, Adw.NavigationPage):
     def _finish_with_devices(self, devices, stopped=False):
         annotated, scan = storage.record_scan(
             self.current_ip_range, devices,
-            deep_scan=self._deep_scan, duration_seconds=self._scan_duration())
+            deep_scan=self._deep_scan, duration_seconds=self._scan_duration(),
+            stopped=stopped)
         self.current_scan = scan
         self.scan_info_button.set_sensitive(True)
         self._display_devices(annotated)

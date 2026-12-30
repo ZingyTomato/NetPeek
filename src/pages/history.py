@@ -1,3 +1,4 @@
+import calendar
 import gi
 from datetime import date, datetime, timedelta
 
@@ -44,6 +45,7 @@ class HistoryDialog(Adw.Dialog, ToastMixin):
         {"label": _("Yesterday"), "mode": "yesterday"},
         {"label": _("Last 7 days"), "mode": "7d"},
         {"label": _("Last 30 days"), "mode": "30d"},
+        {"label": _("Custom"), "mode": "custom"},
     ]
 
     _MONTHS = [
@@ -65,8 +67,9 @@ class HistoryDialog(Adw.Dialog, ToastMixin):
         self._mode = settings.get_string('history-filter-mode')
         cs = settings.get_string('history-custom-start')
         ce = settings.get_string('history-custom-end')
-        self._custom_start = date.fromisoformat(cs) if cs else None
-        self._custom_end = date.fromisoformat(ce) if ce else None
+        self._custom_start = self._parse_iso_date(cs)
+        self._custom_end = self._parse_iso_date(ce)
+        self._settings_handler_id = None
         self.connect('closed', self._on_closed)
 
         self.filter_popover.add_css_class("filter-popover")
@@ -76,7 +79,7 @@ class HistoryDialog(Adw.Dialog, ToastMixin):
         self._filter_action_group.add_action(
             self._settings.create_action('history-filter-mode'))
         self.insert_action_group("filter", self._filter_action_group)
-        self._settings.connect(
+        self._settings_handler_id = self._settings.connect(
             'changed::history-filter-mode', self._on_filter_mode_setting)
         self._build_filter_menu()
         self._build_date_dropdowns()
@@ -97,13 +100,29 @@ class HistoryDialog(Adw.Dialog, ToastMixin):
         days = Gtk.StringList.new([str(d) for d in range(1, 32)])
         months = Gtk.StringList.new(self._MONTHS)
         now = self._today_local()
-        years = Gtk.StringList.new([str(y) for y in range(now.year - 5, now.year + 2)])
+        oldest = now.year - 5
+        for custom_date in (self._custom_start, self._custom_end):
+            if custom_date:
+                oldest = min(oldest, custom_date.year)
+        years = Gtk.StringList.new([str(y) for y in range(oldest, now.year + 2)])
         for dropdown in (self.start_day, self.end_day):
             dropdown.set_model(days)
         for dropdown in (self.start_month, self.end_month):
             dropdown.set_model(months)
         for dropdown in (self.start_year, self.end_year):
             dropdown.set_model(years)
+        for day_dd, month_dd, year_dd in (
+            (self.start_day, self.start_month, self.start_year),
+            (self.end_day, self.end_month, self.end_year),
+        ):
+            month_dd.connect(
+                'notify::selected',
+                lambda *_, d=day_dd, m=month_dd, y=year_dd: self._sync_day_range(d, m, y))
+            year_dd.connect(
+                'notify::selected',
+                lambda *_, d=day_dd, m=month_dd, y=year_dd: self._sync_day_range(d, m, y))
+        self._seed_date_dropdowns(
+            self._custom_start or now, self._custom_end or now)
 
     def _connect_signals(self):
         self.custom_toggle.connect('toggled', self._on_custom_toggled)
@@ -125,26 +144,45 @@ class HistoryDialog(Adw.Dialog, ToastMixin):
         if vadj:
             key = (self._mode, self._custom_start, self._custom_end, self._page)
             HistoryDialog._scroll_positions[key] = int(vadj.get_value())
+        if self._settings_handler_id is not None:
+            self._settings.disconnect(self._settings_handler_id)
+            self._settings_handler_id = None
 
     def _reset_scroll(self):
         vadj = self.history_scrolled.get_vadjustment()
         if vadj:
             vadj.set_value(0)
 
-    def _restore_scroll(self):
+    def _restore_scroll(self, attempts=0):
         vadj = self.history_scrolled.get_vadjustment()
         key = (self._mode, self._custom_start, self._custom_end, self._page)
         saved = HistoryDialog._scroll_positions.get(key, 0)
-        if vadj and saved > 0:
-            vadj.set_value(min(saved, vadj.get_upper() - vadj.get_page_size()))
+        if not vadj or saved <= 0:
+            return False
+        upper = vadj.get_upper() - vadj.get_page_size()
+        if upper <= 0 and attempts < 60:
+            GLib.idle_add(self._restore_scroll, attempts + 1)
+            return False
+        vadj.set_value(min(saved, max(0, upper)))
         return False
 
-
+    @staticmethod
+    def _parse_iso_date(value):
+        if not value:
+            return None
+        try:
+            return date.fromisoformat(value)
+        except ValueError:
+            return None
 
     def _on_filter_mode_setting(self, settings, _key):
         """Re-filter when the mode key changes (menu, custom range, dconf)."""
         self._mode = settings.get_string('history-filter-mode')
-        self.custom_toggle.set_active(False)
+        if self._mode == 'custom':
+            if not (self._custom_start and self._custom_end):
+                self.custom_toggle.set_active(True)
+        else:
+            self.custom_toggle.set_active(False)
         self._apply_filter_change()
 
 
@@ -159,13 +197,32 @@ class HistoryDialog(Adw.Dialog, ToastMixin):
         self._set_dropdown_date(self.start_day, self.start_month, self.start_year, start)
         self._set_dropdown_date(self.end_day, self.end_month, self.end_year, end)
 
-    @staticmethod
-    def _set_dropdown_date(day_dd, month_dd, year_dd, d):
+    def _set_dropdown_date(self, day_dd, month_dd, year_dd, d):
         year_list = [int(year_dd.get_model().get_string(i)) for i in range(year_dd.get_model().get_n_items())]
-        day_dd.set_selected(d.day - 1)
         month_dd.set_selected(d.month - 1)
         if d.year in year_list:
             year_dd.set_selected(year_list.index(d.year))
+        self._sync_day_range(day_dd, month_dd, year_dd)
+        day_dd.set_selected(d.day - 1)
+
+    def _sync_day_range(self, day_dd, month_dd, year_dd):
+        month = month_dd.get_selected() + 1
+        year_pos = year_dd.get_selected()
+        if year_pos == Gtk.INVALID_LIST_POSITION:
+            year = self._today_local().year
+        else:
+            year = int(year_dd.get_model().get_string(year_pos))
+        if not 1 <= month <= 12:
+            month = 1
+        last_day = calendar.monthrange(year, month)[1]
+        model = day_dd.get_model()
+        if model is not None and model.get_n_items() == last_day:
+            return
+        current = day_dd.get_selected()
+        if current == Gtk.INVALID_LIST_POSITION:
+            current = 0
+        day_dd.set_model(Gtk.StringList.new([str(d) for d in range(1, last_day + 1)]))
+        day_dd.set_selected(min(current, last_day - 1))
 
     def _get_dropdown_date(self, day_dd, month_dd, year_dd):
         day = day_dd.get_selected() + 1
@@ -191,14 +248,21 @@ class HistoryDialog(Adw.Dialog, ToastMixin):
         self._custom_end = end
         self._settings.set_string('history-custom-start', start.isoformat())
         self._settings.set_string('history-custom-end', end.isoformat())
-        self._settings.set_string('history-filter-mode', 'custom')
+        if self._mode == 'custom':
+            self._apply_filter_change()
+        else:
+            self._settings.set_string('history-filter-mode', 'custom')
 
     def _on_custom_clear(self, _button):
         self._custom_start = None
         self._custom_end = None
         self._settings.set_string('history-custom-start', '')
         self._settings.set_string('history-custom-end', '')
-        self._settings.set_string('history-filter-mode', 'all')
+        if self._mode == 'custom':
+            self._settings.set_string('history-filter-mode', 'all')
+        else:
+            self.custom_toggle.set_active(False)
+            self._apply_filter_change()
 
     def _apply_filter_change(self):
         self._page = 1
@@ -310,12 +374,18 @@ class HistoryDialog(Adw.Dialog, ToastMixin):
             self.empty_status_page.set_title(_("No previous scans"))
             self.empty_status_page.set_description(_("Your scan history will appear here."))
             self.history_stack.set_visible_child_name('empty')
+            self._page = 1
+            self._total_pages = 1
+            self._update_pager(1)
             return
 
         if not filtered:
             self.empty_status_page.set_title(_("No scans found"))
             self.empty_status_page.set_description(_("No scans match the selected time range."))
             self.history_stack.set_visible_child_name('empty')
+            self._page = 1
+            self._total_pages = 1
+            self._update_pager(1)
             return
 
         self.history_stack.set_visible_child_name('list')
@@ -408,12 +478,12 @@ class HistoryDialog(Adw.Dialog, ToastMixin):
         count_str = ngettext(
             "{count} device", "{count} devices", device_count,
         ).format(count=device_count)
+        parts = [time_str, count_str]
         if scan.get("deep_scan", False):
-            row.set_subtitle(_("{time} · {count} · Deep").format(
-                time=time_str, count=count_str))
-        else:
-            row.set_subtitle(_("{time} · {count}").format(
-                time=time_str, count=count_str))
+            parts.append(_("Deep"))
+        if scan.get("stopped", False):
+            parts.append(_("Stopped"))
+        row.set_subtitle(" · ".join(parts))
         row.set_activatable(True)
         row.scan_data = scan
 
