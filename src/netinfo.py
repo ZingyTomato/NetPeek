@@ -124,30 +124,46 @@ def resolve_netbios_name(ip, timeout=0.4):
         replies = _udp_exchange(packet, (ip, 137), timeout)
         try:
             for data in replies:
+                qdcount, ancount = struct.unpack_from(">HH", data, 4)
                 offset = 12
-                _, offset = _decode_dns_name(data, offset)
-                offset += 4  # QTYPE and QCLASS
-                _, offset = _decode_dns_name(data, offset)
-                offset += 10  # TYPE, CLASS, TTL and RDLENGTH
-                num_names = data[offset]
-                offset += 1
-
-                fallback = None
-                for _ in range(num_names):
-                    raw_name = data[offset:offset + 15]
-                    suffix = data[offset + 15]
-                    flags = struct.unpack_from(">H", data, offset + 16)[0]
-                    offset += 18
-
-                    name = raw_name.decode("ascii", errors="replace").strip("\x00 ")
-                    if not name or name == "*":
+                for _ in range(qdcount):
+                    _, offset = _decode_dns_name(data, offset)
+                    offset += 4  # QTYPE and QCLASS
+                for _ in range(ancount):
+                    _, offset = _decode_dns_name(data, offset)
+                    if offset + 10 > len(data):
+                        return None
+                    rtype, _, _, rdlength = struct.unpack_from(">HHIH", data, offset)
+                    offset += 10
+                    rdata_end = offset + rdlength
+                    if rdata_end > len(data):
+                        return None
+                    if rtype != 0x21 or offset >= rdata_end:
+                        offset = rdata_end
                         continue
-                    is_group = bool(flags & 0x8000)
-                    if suffix == 0x00 and not is_group:
-                        return name
-                    if fallback is None:
-                        fallback = name
-                return fallback
+
+                    num_names = data[offset]
+                    offset += 1
+                    fallback = None
+                    for _ in range(num_names):
+                        if offset + 18 > rdata_end:
+                            break
+                        raw_name = data[offset:offset + 15]
+                        suffix = data[offset + 15]
+                        flags = struct.unpack_from(">H", data, offset + 16)[0]
+                        offset += 18
+
+                        name = raw_name.decode("ascii", errors="replace").strip("\x00 ")
+                        if not name or name == "*":
+                            continue
+                        is_group = bool(flags & 0x8000)
+                        if suffix == 0x00 and not is_group:
+                            return name
+                        if fallback is None:
+                            fallback = name
+                    if fallback:
+                        return fallback
+                    offset = rdata_end
         finally:
             replies.close()
     except Exception:
