@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-27 10:27+0100\n"
+"POT-Creation-Date: 2026-12-30 05:58+0000\n"
 "PO-Revision-Date: 2026-10-31 15:51+0000\n"
 "Last-Translator: \"shuck.\" <shuck-hh@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Bavarian <https://hosted.weblate.org/projects/netpeek/netpeek/"
@@ -138,8 +138,8 @@ msgstr "Benutzerdefinierta Filter Enddatum"
 #: data/io.github.zingytomato.netpeek.gschema.xml:63
 msgid "ISO date string for custom filter end, e.g. \"2026-01-31\"."
 msgstr ""
-"ISO-Datumsstring fia benutzerdefiniertn Filter Enddatum, zum Beispiel \"2026-"
-"01-31\"."
+"ISO-Datumsstring fia benutzerdefiniertn Filter Enddatum, zum Beispiel "
+"\"2026-01-31\"."
 
 #: data/io.github.zingytomato.netpeek.metainfo.xml.in:7
 msgid "See what's on your network"
@@ -1047,7 +1047,8 @@ msgstr "Threads"
 
 #: src/pages/preferences.py:63
 msgid "Concurrent workers. Higher is faster but uses more resources."
-msgstr "Gleichzeitige Oawata. Heicha is schnella oba verbraucht mea Ressourcen."
+msgstr ""
+"Gleichzeitige Oawata. Heicha is schnella oba verbraucht mea Ressourcen."
 
 #: src/pages/results.py:320 src/pages/results.py:466
 msgid "Show as grid"
