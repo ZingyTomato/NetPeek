@@ -57,6 +57,17 @@
                       </object>
                     </child>
                     <child>
+                      <object class="AdwActionRow" id="network_row">
+                        <property name="title" translatable="yes">Network</property>
+                        <property name="visible">false</property>
+                        <child type="prefix">
+                          <object class="GtkImage">
+                            <property name="icon-name">preferences-system-network-symbolic</property>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
                       <object class="AdwActionRow" id="timestamp_row">
                         <property name="title" translatable="yes">Date taken</property>
                         <child type="prefix">

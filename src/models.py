@@ -76,6 +76,7 @@ class Device(GObject.Object):
     def __init__(self, data):
         super().__init__()
         self.ip = data.get("ip", "")
+        self.network_id = data.get("network_id", "") or ""
         self.hostname = data.get("hostname") or self.ip
         self.custom_name = data.get("custom_name", "") or ""
         self.ports_display = data.get("ports_display", "") or _("No common ports open")
@@ -116,7 +117,3 @@ class Device(GObject.Object):
         if self.hostname and self.hostname != self.ip:
             return self.hostname
         return self.ports_display or _("Unknown device")
-
-    @property
-    def registry_key(self):
-        return self.ip

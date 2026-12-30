@@ -19,8 +19,6 @@
 
 import threading
 import ipaddress
-import socket
-import struct
 import nmap
 from concurrent.futures import ThreadPoolExecutor
 from gi.repository import GLib
@@ -315,43 +313,14 @@ class NetworkScanner:
         device["os_display"] = ' — '.join(os_parts) if os_parts else ''
 
     @staticmethod
-    def _local_ip_via_udp_probe():
-        """Find the local address used for outbound traffic."""
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.settimeout(1)
-            s.connect(("8.8.8.8", 80))
-            return s.getsockname()[0]
-
-    @staticmethod
-    def _default_gateway_from_proc_route():
-        """Read the default gateway from the kernel route table."""
-        with open('/proc/net/route') as f:
-            lines = f.readlines()[1:]
-        for line in lines:
-            parts = line.split()
-            if len(parts) < 3:
-                continue
-            _iface, destination, gateway = parts[0], parts[1], parts[2]
-            if destination == '00000000' and gateway != '00000000':
-                packed = struct.pack('<L', int(gateway, 16))
-                return socket.inet_ntoa(packed)
-        return None
-
-    @staticmethod
     def get_local_ip_range():
         """Detect the local /24 range from the outbound interface."""
-        try:
-            local_ip = NetworkScanner._local_ip_via_udp_probe()
-            if local_ip:
-                return str(ipaddress.IPv4Network(f"{local_ip}/24", strict=False))
-        except OSError:
-            pass
+        return netinfo.get_local_ip_range()
 
+    def get_network_context(self, ip_range):
+        """Build the network identity and metadata for a scan target."""
         try:
-            gateway_ip = NetworkScanner._default_gateway_from_proc_route()
-            if gateway_ip:
-                return str(ipaddress.IPv4Network(f"{gateway_ip}/24", strict=False))
-        except OSError:
-            pass
-
-        return "192.168.0.0/24"
+            hosts = self.parse_ip_range_for_list(ip_range, quiet=True)
+        except Exception:
+            hosts = []
+        return netinfo.build_network_context(ip_range, hosts)

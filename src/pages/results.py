@@ -54,6 +54,7 @@ class ResultsPage(ToastMixin, Adw.NavigationPage):
 
         self.current_ip_range = ""
         self.current_scan = None
+        self.current_network_context = None
 
         self._deep_scan = False
 
@@ -489,6 +490,7 @@ class ResultsPage(ToastMixin, Adw.NavigationPage):
         self.current_ip_range = ip_range
         self._deep_scan = deep_scan
         self.current_scan = None
+        self.current_network_context = self.scanner.get_network_context(ip_range)
 
         self.stop_timer()
         self._set_controls(True)
@@ -549,12 +551,14 @@ class ResultsPage(ToastMixin, Adw.NavigationPage):
         ip_range = scan.get('ip_range', '')
         deep_scan = scan.get('deep_scan', False)
         devices_data = scan.get('devices', [])
+        network_id = scan.get('network_id') or storage.network_id_for_range(ip_range)
         self.current_ip_range = ip_range
         self._deep_scan = deep_scan
+        self.current_network_context = scan.get('network')
         self.results_title.set_subtitle(
             _("{deep}Loaded from history · {range}").format(
                 deep=self._scan_mode_prefix(), range=ip_range))
-        devices_data = storage.apply_custom_names(devices_data)
+        devices_data = storage.apply_custom_names(devices_data, network_id)
         self._display_devices(devices_data)
         has_results = bool(devices_data)
         self._set_controls(False, has_results)
@@ -570,7 +574,16 @@ class ResultsPage(ToastMixin, Adw.NavigationPage):
         """Populate the shared list store and switch to the right stack page"""
         self.search_entry.set_text("")
         self.list_store.remove_all()
+        network_id = None
+        if self.current_scan:
+            network_id = self.current_scan.get('network_id')
+        if not network_id and self.current_network_context:
+            network_id = self.current_network_context.get('id')
+        if not network_id:
+            network_id = storage.network_id_for_range(self.current_ip_range)
         for data in devices_data:
+            if not data.get("network_id"):
+                data = dict(data, network_id=network_id)
             self.list_store.append(Device(data))
 
         self._update_device_view()
@@ -579,7 +592,7 @@ class ResultsPage(ToastMixin, Adw.NavigationPage):
         annotated, scan = storage.record_scan(
             self.current_ip_range, devices,
             deep_scan=self._deep_scan, duration_seconds=self._scan_duration(),
-            stopped=stopped)
+            stopped=stopped, network_context=self.current_network_context)
         self.current_scan = scan
         self.scan_info_button.set_sensitive(True)
         self._display_devices(annotated)

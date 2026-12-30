@@ -13,6 +13,7 @@ class ScanMetadataDialog(Adw.Dialog):
 
     timestamp_row = Gtk.Template.Child()
     ip_range_row = Gtk.Template.Child()
+    network_row = Gtk.Template.Child()
     ip_copy_button = Gtk.Template.Child()
     scan_type_row = Gtk.Template.Child()
     duration_row = Gtk.Template.Child()
@@ -27,6 +28,27 @@ class ScanMetadataDialog(Adw.Dialog):
             self.ip_range_row.set_subtitle(ip_range)
         else:
             self.ip_range_row.set_visible(False)
+        network = scan.get('network') or {}
+        parts = []
+        interface = network.get('interface') or ''
+        subnet = network.get('subnet') or ''
+        gateway_ip = network.get('gateway_ip') or ''
+        gateway_mac = network.get('gateway_mac') or ''
+        if interface:
+            parts.append(interface)
+        if subnet:
+            parts.append(subnet)
+        if gateway_ip and gateway_mac:
+            parts.append(f"{gateway_ip} ({gateway_mac})")
+        elif gateway_ip:
+            parts.append(gateway_ip)
+        elif gateway_mac:
+            parts.append(gateway_mac)
+        if parts:
+            self.network_row.set_subtitle(" · ".join(parts))
+            self.network_row.set_visible(True)
+        else:
+            self.network_row.set_visible(False)
         ts = scan.get('timestamp', '')
         dt = parse_scan_dt(ts)
         if dt:

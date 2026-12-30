@@ -17,9 +17,11 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import ipaddress
 import random
 import socket
 import struct
+import time
 
 
 def _encode_dns_name(name):
@@ -165,3 +167,186 @@ def resolve_hostname(ip):
         return name
 
     return resolve_netbios_name(ip)
+
+
+def local_ip_via_udp_probe():
+    """Find the local address used for outbound traffic."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.settimeout(1)
+        s.connect(("8.8.8.8", 80))
+        return s.getsockname()[0]
+
+
+def default_route_from_proc_route():
+    """Read (interface, default gateway) from the kernel route table."""
+    with open('/proc/net/route') as f:
+        lines = f.readlines()[1:]
+    for line in lines:
+        parts = line.split()
+        if len(parts) < 3:
+            continue
+        iface, destination, gateway = parts[0], parts[1], parts[2]
+        if destination == '00000000' and gateway != '00000000':
+            packed = struct.pack('<L', int(gateway, 16))
+            return iface, socket.inet_ntoa(packed)
+    return None, None
+
+
+def default_gateway_from_proc_route():
+    """Read the default gateway from the kernel route table."""
+    return default_route_from_proc_route()[1]
+
+
+def _gateway_mac_from_proc_arp(gateway_ip):
+    """Return a complete ARP entry for the gateway, or None."""
+    try:
+        with open('/proc/net/arp') as f:
+            lines = f.readlines()[1:]
+    except OSError:
+        return None
+    for line in lines:
+        parts = line.split()
+        if len(parts) < 4 or parts[0] != gateway_ip:
+            continue
+        try:
+            flags = int(parts[2], 16)
+        except ValueError:
+            continue
+        mac = parts[3].lower()
+        if flags & 0x2 and mac != "00:00:00:00:00:00":
+            return mac
+    return None
+
+
+def resolve_gateway_mac(gateway_ip, timeout=0.4):
+    """Resolve the gateway MAC, prompting the kernel to populate its ARP entry."""
+    if not gateway_ip:
+        return None
+    mac = _gateway_mac_from_proc_arp(gateway_ip)
+    if mac:
+        return mac
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.sendto(b"\x00", (gateway_ip, 9))
+    except OSError:
+        pass
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        mac = _gateway_mac_from_proc_arp(gateway_ip)
+        if mac:
+            return mac
+        time.sleep(0.05)
+    return None
+
+
+def _local_subnet():
+    """Return (local_ip, gateway_ip, interface, local_subnet) for the outbound interface."""
+    local_ip = None
+    try:
+        local_ip = local_ip_via_udp_probe()
+    except OSError:
+        pass
+    interface = None
+    gateway_ip = None
+    try:
+        interface, gateway_ip = default_route_from_proc_route()
+    except (OSError, ValueError):
+        pass
+    subnet = None
+    if local_ip:
+        subnet = ipaddress.IPv4Network(f"{local_ip}/24", strict=False)
+    elif gateway_ip:
+        subnet = ipaddress.IPv4Network(f"{gateway_ip}/24", strict=False)
+    return local_ip, gateway_ip, interface, subnet
+
+
+def _context(network_id, kind, subnet="", gateway_ip="", gateway_mac="",
+             interface=""):
+    return {
+        "id": network_id,
+        "kind": kind,
+        "subnet": subnet,
+        "gateway_ip": gateway_ip or "",
+        "gateway_mac": gateway_mac or "",
+        "interface": interface or "",
+    }
+
+
+def _local_network_context(gateway_ip, iface, subnet):
+    subnet_text = str(subnet)
+    mac = resolve_gateway_mac(gateway_ip) if gateway_ip else None
+    if mac:
+        return _context(f"gwmac:{mac}|subnet:{subnet_text}",
+                        "gateway", subnet_text, gateway_ip, mac, iface)
+    return _context(f"subnet:{subnet_text}", "subnet",
+                    subnet_text, gateway_ip, "", iface)
+
+
+def get_local_ip_range():
+    """Detect the local /24 range from the outbound interface."""
+    _local_ip, _gateway_ip, _interface, subnet = _local_subnet()
+    if subnet is not None:
+        return str(subnet)
+    return "192.168.0.0/24"
+
+
+def build_local_network_context():
+    """Identify the currently connected local network, if one can be detected."""
+    _local_ip, gateway_ip, iface, subnet = _local_subnet()
+    if subnet is None:
+        return None
+    return _local_network_context(gateway_ip, iface, subnet)
+
+
+def canonical_host_span(ip_range, hosts=None):
+    """Canonical first-last host span used as a fallback range identity."""
+    if hosts:
+        first = str(hosts[0])
+        last = str(hosts[-1])
+        return first if first == last else f"{first}-{last}"
+
+    range_text = (ip_range or "").strip()
+    try:
+        if '/' in range_text:
+            net = ipaddress.ip_network(range_text, strict=False)
+            if not isinstance(net, ipaddress.IPv4Network):
+                raise ValueError
+            first = net.network_address
+            last = net.broadcast_address
+            if net.prefixlen < 31:
+                first += 1
+                last -= 1
+        elif '-' in range_text:
+            base_ip, range_part = range_text.rsplit('-', 1)
+            base_parts = base_ip.split('.')
+            if len(base_parts) == 4:
+                base_network = '.'.join(base_parts[:3])
+                start_ip = int(base_parts[3])
+                end_ip = int(range_part)
+            elif len(base_parts) == 3:
+                base_network = base_ip
+                start_ip = 1
+                end_ip = int(range_part)
+            else:
+                raise ValueError
+            first = ipaddress.IPv4Address(f"{base_network}.{start_ip}")
+            last = ipaddress.IPv4Address(f"{base_network}.{end_ip}")
+        else:
+            first = last = ipaddress.IPv4Address(range_text)
+    except ValueError:
+        return range_text
+
+    first_text = str(first)
+    last_text = str(last)
+    return first_text if first_text == last_text else f"{first_text}-{last_text}"
+
+
+def build_network_context(ip_range, hosts=None):
+    """Build a stable identity and display metadata for a scan target."""
+    _local_ip, gateway_ip, iface, local_subnet = _local_subnet()
+    if local_subnet is not None and hosts:
+        if any(ipaddress.IPv4Address(str(host)) in local_subnet for host in hosts):
+            return _local_network_context(gateway_ip, iface, local_subnet)
+
+    span = canonical_host_span(ip_range, hosts)
+    return _context(f"range:{span}", "range")

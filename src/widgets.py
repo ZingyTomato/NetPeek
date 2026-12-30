@@ -52,7 +52,7 @@ def copy_ip_to_clipboard(clipboard, toast_overlay, ip):
 
 
 def persist_custom_name(device):
-    storage.set_custom_name(device.registry_key, device.custom_name)
+    storage.set_custom_name(device.network_id, device.ip, device.custom_name)
 
 
 def _safe_disconnect(obj, handler_id):
